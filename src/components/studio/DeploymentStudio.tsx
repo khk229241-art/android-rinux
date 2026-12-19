@@ -36,6 +36,30 @@ export const DeploymentStudio: React.FC<DeploymentStudioProps> = ({
   const [copied, setCopied] = useState(false);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [selectedPreviewPath, setSelectedPreviewPath] = useState<string>('install-overlay.sh');
+  const [githubRepo, setGithubRepo] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const installScriptUrl = useMemo(() => {
+    const clean = githubRepo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    if (clean && clean.includes('/')) {
+      return `https://raw.githubusercontent.com/${clean}/main/public/install.sh`;
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return origin ? `${origin}/install.sh` : 'https://raw.githubusercontent.com/아이디/저장소/main/public/install.sh';
+  }, [githubRepo]);
+
+  const oneLineTermuxCmd = `curl -fsSL ${installScriptUrl} | LINOS_DISTRO=${systemState.distro} bash`;
+
+  const handleCopyOneLine = async () => {
+    try {
+      await navigator.clipboard.writeText(oneLineTermuxCmd);
+      setLinkCopied(true);
+      flashDownload('Termux proot-distro 한 줄 설치 명령이 복사되었습니다!');
+      window.setTimeout(() => setLinkCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
 
   const cfg = useMemo(
     () => ({
@@ -234,6 +258,58 @@ export const DeploymentStudio: React.FC<DeploymentStudioProps> = ({
               build-linos-{systemState.distro}-img.sh
             </div>
           </button>
+        </div>
+
+        {/* Beginner-Friendly Termux proot-distro Link + Setup APK Info */}
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 dark:border-blue-900/60 dark:bg-blue-950/30">
+            <div className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+              Termux 링크 한 줄 설치 (proot-distro)
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+              F-Droid에서 Termux를 연 뒤 아래 한 줄을 꾹 눌러 붙여넣고 엔터만 치면 <strong>proot-distro · {DISTRO_LABELS[systemState.distro].name} · Firefox · 독</strong>이 자동 설치됩니다.
+            </p>
+            <input
+              type="text"
+              value={githubRepo}
+              onChange={(e) => setGithubRepo(e.target.value)}
+              placeholder="GitHub 저장소 입력 시 Raw 링크 자동 변환 (예: myid/linos-mobile)"
+              className="mt-2.5 w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none dark:border-blue-900 dark:bg-zinc-900 dark:text-zinc-100"
+            />
+            <div className="mt-2 rounded-xl bg-zinc-950 px-3 py-2 font-mono text-[11px] leading-relaxed text-emerald-300 break-all">
+              {oneLineTermuxCmd}
+            </div>
+            <button
+              type="button"
+              onClick={handleCopyOneLine}
+              className="mt-2.5 min-h-[40px] flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-3 text-xs font-semibold text-white hover:bg-blue-700 whitespace-nowrap"
+            >
+              {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{linkCopied ? '복사 완료! Termux에 붙여넣으세요' : 'Termux 한 줄 설치 명령 복사'}</span>
+            </button>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-stone-50 p-4 dark:border-zinc-700 dark:bg-zinc-800/60">
+            <div className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+              안드로이드 초기 설치 준비앱 (APK 프로젝트)
+            </div>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-zinc-300">
+              브라우저에서는 APK 바이너리를 직접 서명·컴파일할 수 없어, <strong>바로 빌드되는 Kotlin 앱 소스</strong>(<code className="font-mono">android-bootstrap/</code>)와 <strong>GitHub Actions 자동 APK 빌드 설정</strong>(<code className="font-mono">.github/workflows/build-apk.yml</code>)을 넣어 두었습니다.
+            </p>
+            <ol className="mt-2.5 space-y-1 text-xs text-slate-700 dark:text-zinc-300 list-decimal list-inside">
+              <li>이 프로젝트를 GitHub에 게시합니다.</li>
+              <li>저장소 상단 <strong>Actions</strong> 탭 → <strong>Build LinOS Setup Helper APK</strong>를 클릭합니다.</li>
+              <li>빌드 완료 후 하단 Artifacts에서 <strong>LinOS-Setup-Helper-APK</strong>를 휴대폰에 받아 설치합니다.</li>
+            </ol>
+            <a
+              href="/manual.html"
+              download="LinOS-Mobile-Manual.html"
+              className="mt-3 min-h-[40px] inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 whitespace-nowrap"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>완전 초보용 HTML 사용 설명서 받기</span>
+            </a>
+          </div>
         </div>
 
         {/* Full PC-to-Android ADB Auto-Installer (Termux + Termux:X11 + Linux) */}

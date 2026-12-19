@@ -21,6 +21,30 @@ export const InstallerApp: React.FC<InstallerAppProps> = ({ systemState, onUpdat
   const [gpuAccel, setGpuAccel] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [showFiles, setShowFiles] = useState(false);
+  const [githubRepo, setGithubRepo] = useState('');
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  const installScriptUrl = useMemo(() => {
+    const clean = githubRepo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    if (clean && clean.includes('/')) {
+      return `https://raw.githubusercontent.com/${clean}/main/public/install.sh`;
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return origin ? `${origin}/install.sh` : 'https://raw.githubusercontent.com/아이디/저장소/main/public/install.sh';
+  }, [githubRepo]);
+
+  const oneLineTermuxCmd = `curl -fsSL ${installScriptUrl} | LINOS_DISTRO=${systemState.distro} bash`;
+
+  const handleCopyOneLine = async () => {
+    try {
+      await navigator.clipboard.writeText(oneLineTermuxCmd);
+      setLinkCopied(true);
+      flashStatus('Termux 한 줄 설치 명령 복사됨! Termux를 길게 눌러 붙여넣으세요.');
+      window.setTimeout(() => setLinkCopied(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
 
   const cfg = useMemo(
     () => ({
@@ -109,6 +133,37 @@ export const InstallerApp: React.FC<InstallerAppProps> = ({ systemState, onUpdat
           <p className="text-[11px] text-slate-500 dark:text-zinc-400">
             .tar.gz 패키지 · 자동 압축해제 .run.sh · .img 빌더 다운로드
           </p>
+        </div>
+      </div>
+
+      {/* Beginner-Friendly Termux proot-distro Link + Setup APK Guide */}
+      <div className="mb-3 space-y-2 rounded-2xl border border-emerald-200/90 bg-emerald-50/70 p-3 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+        <div className="text-xs font-bold text-emerald-950 dark:text-emerald-100">
+          완전 초보 추천 · Termux 링크 한 줄 설치 (proot-distro)
+        </div>
+        <p className="text-[11px] leading-relaxed text-emerald-900/85 dark:text-emerald-200/85">
+          1) <strong>F-Droid</strong>에서 Termux 설치 → 2) 아래 명령 복사 → 3) Termux 화면을 꾹 눌러 붙여넣고 엔터만 치세요.
+        </p>
+        <input
+          type="text"
+          value={githubRepo}
+          onChange={(e) => setGithubRepo(e.target.value)}
+          placeholder="GitHub 저장소 (선택: 아이디/저장소명)"
+          className="w-full rounded-xl border border-emerald-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none dark:border-emerald-900 dark:bg-zinc-900 dark:text-zinc-100"
+        />
+        <div className="rounded-xl bg-zinc-950 px-2.5 py-2 font-mono text-[10px] leading-relaxed text-emerald-300 break-all">
+          {oneLineTermuxCmd}
+        </div>
+        <button
+          type="button"
+          onClick={handleCopyOneLine}
+          className="min-h-[40px] flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white whitespace-nowrap"
+        >
+          {linkCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          <span>{linkCopied ? '명령어 복사 완료!' : 'Termux 한 줄 명령 복사하기'}</span>
+        </button>
+        <div className="pt-1 text-[10.5px] leading-relaxed text-emerald-900/80 dark:text-emerald-200/80">
+          <strong>안드로이드 준비앱 APK:</strong> 저장소의 <code className="font-mono">android-bootstrap/</code>가 실제 APK 소스이며, GitHub에 게시하면 <strong>Actions → Build LinOS Setup Helper APK</strong>에서 <code className="font-mono">app-debug.apk</code>가 자동 생성됩니다.
         </div>
       </div>
 

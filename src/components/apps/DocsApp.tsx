@@ -15,8 +15,43 @@ interface ManualTopic {
 
 const MANUAL_TOPICS: ManualTopic[] = [
   {
+    id: 'beginner',
+    title: '00. 완전 초보 따라하기 (가장 쉬운 길)',
+    summary: 'Termux 설치부터 한 줄 명령 붙여넣기까지 천천히',
+    items: [
+      {
+        label: '1단계. 준비물 확인',
+        detail: 'Wi-Fi 연결, 배터리 50% 이상, 휴대폰 여유 공간 최소 8GB(AI 모델까지 쓰려면 20~60GB 권장)를 확인하세요.',
+      },
+      {
+        label: '2단계. Termux는 꼭 F-Droid에서 받기',
+        detail: 'Google Play 스토어판 Termux는 오래되어 에러가 납니다. 브라우저에서 f-droid.org 검색 → Termux APK 설치 (출처 알 수 없는 앱 허용).',
+      },
+      {
+        label: '3단계. Termux:X11 화면 앱 설치',
+        detail: '리눅스 바탕화면(아이콘·독·Firefox)을 띄우려면 GitHub에서 Termux:X11 APK도 함께 설치하세요.',
+      },
+      {
+        label: '4단계. 링크 한 줄 복사해서 붙여넣기',
+        detail: '설치 파일 앱 → [Termux 한 줄 명령 복사하기] 클릭 → Termux 검은 화면을 손가락으로 1초 꾹 눌러 [Paste] → 엔터(↵) 누르기.',
+      },
+      {
+        label: '5단계. 질문이 뜨면 이렇게 하세요',
+        detail: '[Y/n]이나 Enter를 물어보면 그냥 엔터(↵)를 누르면 됩니다. 파일 접근 허용 팝업이 뜨면 [허용]을 누르세요.',
+      },
+      {
+        label: '6단계. 설치 끝나고 실행하기',
+        detail: '화면에 축하 메시지가 뜨면 start-linos 라고 입력하고 엔터를 치세요! 터미널만 쓰고 싶으면 proot-distro login ubuntu 입력.',
+      },
+      {
+        label: 'APK 준비앱 받는 법 (GitHub Releases)',
+        detail: 'GitHub 저장소 오른쪽 [Releases → Latest]에서 LinOS-Setup-Helper.apk를 바로 내려받아 설치하세요. (Actions가 자동으로 빌드·배포합니다.)',
+      },
+    ],
+  },
+  {
     id: 'setup',
-    title: '01. 설치 및 시작',
+    title: '01. 설치 및 시작 (전체 방식)',
     summary: '무루팅 Termux, PC ADB 전자동 설치, .img 빌더',
     items: [
       { label: '무루팅 Termux 설치', detail: '설치 파일 앱에서 .run.sh를 받아 bash로 실행 후 start-linos 입력' },
@@ -26,11 +61,11 @@ const MANUAL_TOPICS: ManualTopic[] = [
   },
   {
     id: 'ui',
-    title: '02. 홈 화면 · 아이콘 · 제스처',
-    summary: '4×6 자동 페이지, 아이콘 팩 4종, 터치패드',
+    title: '02. 홈 화면 · 안드로이드 설정 · 제스처',
+    summary: '4×6 자동 페이지, Android 15 설정 전체 메뉴, 아이콘 팩',
     items: [
       { label: '4×6 자동 페이지', detail: '페이지당 24개 아이콘 배치, 초과 시 새 페이지 자동 생성' },
-      { label: '아이콘 팩 & 모양', detail: '설정 앱에서 4가지 팩과 4가지 모양 즉시 적용' },
+      { label: '실제 안드로이드 설정 UI', detail: 'Wi-Fi/Bluetooth/디스플레이/소리/배터리/보안/접근성/개발자 옵션(빌드 번호 7번 탭)까지 지원' },
       { label: '제스처 내비게이션', detail: '하단 바 위로 스와이프(홈), 좌우 스와이프(최근 앱 전환)' },
     ],
   },
@@ -75,7 +110,7 @@ const MANUAL_TOPICS: ManualTopic[] = [
 ];
 
 export const DocsApp: React.FC<DocsAppProps> = ({ onOpenTouchpad, onOpenTerminal }) => {
-  const [openTopicId, setOpenTopicId] = useState<string>('setup');
+  const [openTopicId, setOpenTopicId] = useState<string>('beginner');
 
   return (
     <div className="os-scroll h-full overflow-y-auto bg-stone-50 px-4 py-3 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100">

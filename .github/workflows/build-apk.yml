@@ -1,0 +1,106 @@
+name: Build & Release LinOS Setup Helper APK
+
+on:
+  push:
+    branches: [main, master]
+    tags:
+      - 'v*'
+    paths:
+      - 'android-bootstrap/**'
+      - '.github/workflows/build-apk.yml'
+      - 'public/install.sh'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '릴리스 태그 (예: v1.0.0). 비워두면 v1.0.0-latest 사용'
+        required: false
+        default: 'v1.0.0-latest'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Debug APK
+        working-directory: android-bootstrap
+        run: gradle assembleDebug --no-daemon
+
+      - name: Prepare release APK & checksum
+        id: pkg
+        run: |
+          mkdir -p release-assets
+          cp android-bootstrap/app/build/outputs/apk/debug/app-debug.apk release-assets/LinOS-Setup-Helper.apk
+          cd release-assets
+          sha256sum LinOS-Setup-Helper.apk > LinOS-Setup-Helper.apk.sha256
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            echo "name=LinOS Mobile Setup Helper ${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          elif [[ -n "${{ github.event.inputs.release_tag }}" ]]; then
+            echo "tag=${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+            echo "name=LinOS Mobile Setup Helper ${{ github.event.inputs.release_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=v1.0.0-latest" >> "$GITHUB_OUTPUT"
+            echo "name=LinOS Mobile Setup Helper (최신 APK)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload workflow artifact backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: LinOS-Setup-Helper-APK
+          path: release-assets/LinOS-Setup-Helper.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.tag }}
+          name: ${{ steps.pkg.outputs.name }}
+          make_latest: 'true'
+          generate_release_notes: true
+          files: |
+            release-assets/LinOS-Setup-Helper.apk
+            release-assets/LinOS-Setup-Helper.apk.sha256
+          body: |
+            ## 📱 LinOS Mobile 초기 설치 준비앱 (`LinOS-Setup-Helper.apk`)
+
+            안드로이드 휴대폰에서 **Termux + `proot-distro` 모바일 리눅스**를 초보자도 쉽게 설치할 수 있도록 도와주는 준비앱입니다.
+
+            ### 1. APK 설치 방법 (완전 초보용)
+            1. 아래 **Assets** 목록에서 **`LinOS-Setup-Helper.apk`**를 휴대폰으로 내려받습니다.
+            2. 내려받은 파일을 누른 뒤 **"출처를 알 수 없는 앱 설치 허용"**을 켜고 **[설치]**를 누릅니다.
+            3. 앱을 열면 **F-Droid판 Termux**, **Termux:X11**, **Firefox Android APK** 받기 버튼과 **`proot-distro` 한 줄 설치 명령 복사** 버튼이 한 화면에 정리되어 있습니다.
+
+            ### 2. Termux 한 줄 설치 링크 (`proot-distro`)
+            F-Droid판 Termux를 열고 아래 한 줄을 **길게 눌러 붙여넣기(Paste)** 후 엔터를 치세요:
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/public/install.sh | LINOS_DISTRO=ubuntu bash
+            ```
+            *(원하면 `ubuntu` 대신 `debian`, `archlinux`, `alpine`으로 바꿀 수 있습니다.)*
+
+            ### 3. 주의사항
+            - **Google Play 스토어판 Termux는 업데이트가 멈춰 오류가 납니다.** 반드시 **F-Droid판 Termux**를 설치하세요.
+            - 설치가 완료되면 Termux에 **`start-linos`**를 입력해 리눅스 바탕화면을 실행하세요.
+            - 무결성 확인용 체크섬 파일: `LinOS-Setup-Helper.apk.sha256`
+            - 자세한 HTML 사용 설명서: 저장소의 `docs/manual.html`
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

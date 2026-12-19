@@ -710,6 +710,8 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
                 systemState={systemState}
                 onUpdateState={onUpdateState}
                 onResetOs={handleResetAll}
+                onOpenTouchpad={() => setTouchpadOpen(true)}
+                onOpenApp={openApp}
               />
             )}
           </div>
