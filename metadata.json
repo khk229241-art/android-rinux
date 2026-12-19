@@ -1,0 +1,6 @@
+{
+  "name": "LinOS Mobile",
+  "description": "안드로이드 휴대폰에서 구동하고 설치할 수 있는 아이폰 감성의 모바일 리눅스 운영체제 및 Termux/PRoot 설치 스튜디오",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
