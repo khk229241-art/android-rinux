@@ -21,7 +21,7 @@ export const InstallerApp: React.FC<InstallerAppProps> = ({ systemState, onUpdat
   const [gpuAccel, setGpuAccel] = useState(true);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [showFiles, setShowFiles] = useState(false);
-  const [githubRepo, setGithubRepo] = useState('');
+  const [githubRepo, setGithubRepo] = useState('khk229241-art/android-rinux');
   const [linkCopied, setLinkCopied] = useState(false);
 
   const installScriptUrl = useMemo(() => {
@@ -163,7 +163,7 @@ export const InstallerApp: React.FC<InstallerAppProps> = ({ systemState, onUpdat
           <span>{linkCopied ? '명령어 복사 완료!' : 'Termux 한 줄 명령 복사하기'}</span>
         </button>
         <div className="pt-1 text-[10.5px] leading-relaxed text-emerald-900/80 dark:text-emerald-200/80">
-          <strong>안드로이드 준비앱 APK:</strong> 저장소의 <code className="font-mono">android-bootstrap/</code>가 실제 APK 소스이며, GitHub에 게시하면 <strong>Actions → Build LinOS Setup Helper APK</strong>에서 <code className="font-mono">app-debug.apk</code>가 자동 생성됩니다.
+          <strong>안드로이드 준비앱 APK:</strong> GitHub <strong>Releases → Latest</strong>에서 <code className="font-mono">LinOS-Setup-Helper.apk</code>를 바로 받아 설치할 수 있습니다.
         </div>
       </div>
 

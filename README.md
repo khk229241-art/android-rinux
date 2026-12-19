@@ -3,8 +3,8 @@
 안드로이드 휴대폰에서 실행할 수 있는 **모바일 리눅스(ARM64)** OS 시뮬레이터 & 실제 설치 패키지 빌더입니다.  
 **초기 설치 준비앱(`LinOS-Setup-Helper.apk`)**, **Termux `proot-distro` 한 줄 링크 설치**, **PC 연결 ADB 전자동 설치**, 그리고 **로컬 AI(통합 VRAM 최대 60GB · Hugging Face Qwen3 abliterated · Antigravity CLI)** 설정까지 한곳에 담았습니다.
 
-> 📥 **APK 바로 받기:** 이 저장소 오른쪽의 **[Releases → Latest](../../releases/latest)** 에서 **`LinOS-Setup-Helper.apk`**를 내려받으세요.  
-> 🌐 **사용 설명서 웹 페이지 (GitHub Pages):** `https://<아이디>.github.io/<저장소>/` *(HTML 코드가 아닌 실제 웹 페이지로 열립니다! 저장소 **Settings → Pages → Source: GitHub Actions**를 한 번만 켜면 자동 배포됩니다.)*
+> 📥 **APK 바로 받기:** **[Releases → Latest](https://github.com/khk229241-art/android-rinux/releases/latest)** 에서 **`LinOS-Setup-Helper.apk`**를 내려받으세요.  
+> 🌐 **사용 설명서 웹 페이지 (GitHub Pages):** **[https://khk229241-art.github.io/android-rinux/](https://khk229241-art.github.io/android-rinux/)** *(HTML 코드가 아닌 실제 웹 페이지로 열립니다!)*
 
 ---
 
@@ -47,10 +47,10 @@
 ### 방법 2. Termux `proot-distro` 링크 한 줄 설치
 1. **F-Droid**에서 **Termux** APK를 받아 설치합니다. *(Play 스토어판은 업데이트가 멈춰 오류가 납니다.)*
 2. GitHub에서 **Termux:X11** APK도 함께 설치합니다.
-3. Termux를 열고 검은 화면을 **1초 길게 눌러 `[Paste]`** 한 뒤 엔터(↵)를 누르세요 (`아이디/저장소`를 실제 주소로 변경):
+3. Termux를 열고 검은 화면을 **1초 길게 눌러 `[Paste]`** 한 뒤 엔터(↵)를 누르세요:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/아이디/저장소/main/public/install.sh | LINOS_DISTRO=ubuntu bash
+curl -fsSL https://raw.githubusercontent.com/khk229241-art/android-rinux/main/public/install.sh | LINOS_DISTRO=ubuntu bash
 ```
 
 - 다른 배포판으로 설치하고 싶다면 `ubuntu` 대신 `debian`, `archlinux`, `alpine`을 입력하세요.

@@ -43,7 +43,7 @@ class MainActivity : Activity() {
         val url = if (rawRepo.isNotEmpty() && rawRepo.contains("/")) {
             "https://raw.githubusercontent.com/$rawRepo/main/public/install.sh"
         } else {
-            "https://raw.githubusercontent.com/아이디/저장소/main/public/install.sh"
+            "https://raw.githubusercontent.com/khk229241-art/android-rinux/main/public/install.sh"
         }
         return "curl -fsSL $url | LINOS_DISTRO=$selectedDistro bash"
     }
@@ -188,7 +188,8 @@ class MainActivity : Activity() {
             "본인의 GitHub 저장소(예: myid/linos-mobile)를 적고 배포판을 고르면 Termux에 붙여넣을 링크 명령이 만들어집니다."
         )
         repoInput = EditText(this).apply {
-            hint = "아이디/저장소명 (예: kim/linos-mobile)"
+            setText("khk229241-art/android-rinux")
+            hint = "아이디/저장소명 (예: khk229241-art/android-rinux)"
             setTextColor(Color.parseColor("#0F172A"))
             setHintTextColor(Color.parseColor("#94A3B8"))
             textSize = 13f

@@ -38,7 +38,7 @@ export const DeploymentStudio: React.FC<DeploymentStudioProps> = ({
   const [copied, setCopied] = useState(false);
   const [downloadToast, setDownloadToast] = useState<string | null>(null);
   const [selectedPreviewPath, setSelectedPreviewPath] = useState<string>('install-overlay.sh');
-  const [githubRepo, setGithubRepo] = useState('');
+  const [githubRepo, setGithubRepo] = useState('khk229241-art/android-rinux');
   const [linkCopied, setLinkCopied] = useState(false);
   const [manualModalOpen, setManualModalOpen] = useState(false);
 

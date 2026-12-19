@@ -29,13 +29,45 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK (API 35)
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android 35 platform & build-tools
+      - name: Prepare Android SDK (API 35) without third-party setup-android
+        shell: bash
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          mkdir -p "$SDK_ROOT"
+          echo "Using SDK_ROOT=$SDK_ROOT"
+
+          SDKMANAGER=""
+          for candidate in \
+            "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "$SDK_ROOT/cmdline-tools/bin/sdkmanager" \
+            "$(command -v sdkmanager || true)"; do
+            if [[ -n "$candidate" && -x "$candidate" ]]; then
+              SDKMANAGER="$candidate"
+              break
+            fi
+          done
+
+          if [[ -z "$SDKMANAGER" ]]; then
+            echo "sdkmanager not found, downloading official Android command-line tools..."
+            TMP_ZIP="/tmp/cmdline-tools.zip"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
+            rm -rf "$SDK_ROOT/cmdline-tools/tmp" "$SDK_ROOT/cmdline-tools/latest"
+            mkdir -p "$SDK_ROOT/cmdline-tools/tmp"
+            unzip -q "$TMP_ZIP" -d "$SDK_ROOT/cmdline-tools/tmp"
+            mv "$SDK_ROOT/cmdline-tools/tmp/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            rm -rf "$SDK_ROOT/cmdline-tools/tmp" "$TMP_ZIP"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+
+          echo "Using SDKMANAGER=$SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK_ROOT" > android-bootstrap/local.properties
+          ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -108,6 +140,6 @@ jobs:
             - **Google Play 스토어판 Termux는 업데이트가 멈춰 오류가 납니다.** 반드시 **F-Droid판 Termux**를 설치하세요.
             - 설치가 완료되면 Termux에 **`start-linos`**를 입력해 리눅스 바탕화면을 실행하세요.
             - 무결성 확인용 체크섬 파일: `LinOS-Setup-Helper.apk.sha256`
-            - 웹 사용 설명서 페이지 (GitHub Pages): `https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/`
+            - 웹 사용 설명서 페이지: `https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/`
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
