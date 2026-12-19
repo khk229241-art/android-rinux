@@ -9,11 +9,11 @@ import {
   FileBox,
   FolderOpen,
   Globe,
+  Keyboard,
   Layers,
   Lock,
   Maximize2,
   MessageSquareCode,
-  Minimize2,
   Minus,
   Moon,
   MousePointer2,
@@ -53,6 +53,12 @@ import { PlayStoreApp } from '../apps/PlayStoreApp';
 import { SettingsApp } from '../apps/SettingsApp';
 import { TerminalApp } from '../apps/TerminalApp';
 import { VmApp } from '../apps/VmApp';
+import {
+  GboardModSettings,
+  loadGboardSettings,
+  saveGboardSettings,
+} from '../../types/keyboard';
+import { GboardKeyboard } from './GboardKeyboard';
 import { TouchInputDeck } from './TouchInputDeck';
 
 interface PhoneOSProps {
@@ -161,12 +167,136 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
   });
   const [isLandscape, setIsLandscape] = useState<boolean>(false);
 
-  // Samsung Pop-up View / Xiaomi Floating Window state
+  // Samsung Pop-up View / Xiaomi Floating Window state (triggered only from Running Apps)
+  const [floatingPickerMode, setFloatingPickerMode] = useState(false);
   const [popupApp, setPopupApp] = useState<AppId | null>(null);
   const [popupMinimized, setPopupMinimized] = useState<boolean>(false);
   const [popupSize, setPopupSize] = useState<'sm' | 'md'>('sm');
   const [popupPos, setPopupPos] = useState<{ x: number; y: number }>({ x: 24, y: 64 });
   const popupDragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+
+  // Modded Gboard (number-first default + unlimited clipboard)
+  const [gboardSettings, setGboardSettings] = useState<GboardModSettings>(() =>
+    loadGboardSettings(),
+  );
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const lastFocusedInputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+
+  const updateGboardSettings = (patch: Partial<GboardModSettings>) => {
+    setGboardSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveGboardSettings(next);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target;
+      if (
+        (target instanceof HTMLInputElement &&
+          !['range', 'checkbox', 'radio', 'file', 'color', 'button', 'submit'].includes(
+            target.type,
+          )) ||
+        target instanceof HTMLTextAreaElement
+      ) {
+        if (screenRef.current?.contains(target)) {
+          lastFocusedInputRef.current = target;
+        }
+      }
+    };
+
+    const onCopy = () => {
+      const selected = window.getSelection()?.toString().trim();
+      if (!selected) return;
+      setGboardSettings((prev) => {
+        const deduped = prev.clipboardItems.filter((item) => item.text !== selected);
+        const next: GboardModSettings = {
+          ...prev,
+          clipboardItems: [
+            {
+              id: `clip-${Date.now()}`,
+              text: selected,
+              createdAt: Date.now(),
+              pinned: false,
+            },
+            ...deduped,
+          ],
+        };
+        saveGboardSettings(next);
+        return next;
+      });
+    };
+
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('copy', onCopy);
+    return () => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('copy', onCopy);
+    };
+  }, []);
+
+  const setNativeInputValue = (el: HTMLInputElement | HTMLTextAreaElement, nextVal: string) => {
+    const proto =
+      el instanceof HTMLTextAreaElement
+        ? window.HTMLTextAreaElement.prototype
+        : window.HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+    if (setter) setter.call(el, nextVal);
+    else el.value = nextVal;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  const handleKeyboardInsert = (text: string) => {
+    const el = lastFocusedInputRef.current;
+    if (!el || !document.body.contains(el)) {
+      showToast(`입력됨: ${text} (입력창 선택 후 사용)`);
+      return;
+    }
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    const nextVal = el.value.slice(0, start) + text + el.value.slice(end);
+    setNativeInputValue(el, nextVal);
+    el.focus();
+    const caret = start + text.length;
+    try {
+      el.setSelectionRange(caret, caret);
+    } catch {
+      // ignore unsupported input types
+    }
+  };
+
+  const handleKeyboardBackspace = () => {
+    const el = lastFocusedInputRef.current;
+    if (!el || !document.body.contains(el)) return;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    if (start === 0 && end === 0) return;
+    const nextVal =
+      start !== end
+        ? el.value.slice(0, start) + el.value.slice(end)
+        : el.value.slice(0, start - 1) + el.value.slice(end);
+    setNativeInputValue(el, nextVal);
+    el.focus();
+    const caret = start !== end ? start : Math.max(0, start - 1);
+    try {
+      el.setSelectionRange(caret, caret);
+    } catch {
+      // ignore unsupported input types
+    }
+  };
+
+  const handleKeyboardEnter = () => {
+    const el = lastFocusedInputRef.current;
+    if (!el || !document.body.contains(el)) {
+      setKeyboardOpen(false);
+      return;
+    }
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    if (el instanceof HTMLTextAreaElement) {
+      handleKeyboardInsert('\n');
+    }
+  };
 
   useEffect(() => {
     try {
@@ -190,10 +320,8 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
     setPopupMinimized(false);
     setPopupPos({ x: isLandscape ? 220 : 28, y: isLandscape ? 38 : 68 });
     setAppSwitcherOpen(false);
+    setFloatingPickerMode(false);
     setControlCenterOpen(false);
-    if (systemState.activeApp === appId) {
-      onUpdateState({ activeApp: null });
-    }
     showToast(`${APPS.find((a) => a.id === appId)?.name ?? appId} 팝업 창으로 열림`);
   };
 
@@ -286,6 +414,7 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
 
   const openApp = (appId: AppId) => {
     setAppSwitcherOpen(false);
+    setFloatingPickerMode(false);
     setSpotlightOpen(false);
     setControlCenterOpen(false);
     const nextRecent = [appId, ...systemState.recentApps.filter((a) => a !== appId)].slice(0, 6);
@@ -294,6 +423,7 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
 
   const goHome = () => {
     setAppSwitcherOpen(false);
+    setFloatingPickerMode(false);
     setControlCenterOpen(false);
     setSpotlightOpen(false);
     onUpdateState({ activeApp: null });
@@ -674,6 +804,9 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
             isLandscape={isLandscape}
             onToggleAutoRotate={() => setAutoRotate((v) => !v)}
             onToggleLandscape={() => setIsLandscape((v) => !v)}
+            gboardSettings={gboardSettings}
+            onUpdateGboardSettings={updateGboardSettings}
+            onOpenKeyboard={() => setKeyboardOpen(true)}
           />
         );
       default:
@@ -815,32 +948,21 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
             </div>
           </div>
         ) : systemState.activeApp ? (
-          /* ACTIVE APP CONTAINER (with Samsung/Xiaomi Pop-up Handle) */
+          /* ACTIVE APP CONTAINER */
           <div className="flex h-full w-full flex-col overflow-hidden rounded-t-2xl bg-stone-50 shadow-2xl transition-all duration-200 os-spring dark:bg-zinc-950">
             <div className="flex h-6 shrink-0 items-center justify-between border-b border-slate-200/70 bg-stone-100/90 px-2.5 dark:border-zinc-800 dark:bg-zinc-900">
               <span className="truncate text-[10px] font-medium text-slate-500 dark:text-zinc-400">
                 {APPS.find((a) => a.id === systemState.activeApp)?.name}
               </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => openAsPopup(systemState.activeApp!)}
-                  className="inline-flex h-5 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-slate-600 hover:bg-slate-200/80 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                  title="작은 팝업 창으로 띄우기"
-                >
-                  <Minimize2 className="h-2.5 w-2.5" />
-                  <span>팝업 창</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsLandscape((v) => !v)}
-                  className="inline-flex h-5 items-center justify-center rounded px-1 text-slate-600 hover:bg-slate-200/80 dark:text-zinc-300 dark:hover:bg-zinc-800"
-                  title="가로/세로 회전"
-                  aria-label="가로/세로 회전"
-                >
-                  <RotateCw className="h-2.5 w-2.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsLandscape((v) => !v)}
+                className="inline-flex h-5 items-center justify-center rounded px-1.5 text-slate-600 hover:bg-slate-200/80 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                title="가로/세로 회전"
+                aria-label="가로/세로 회전"
+              >
+                <RotateCw className="h-2.5 w-2.5" />
+              </button>
             </div>
             <div className="min-h-0 flex-1 overflow-hidden">
               {renderAppBody(systemState.activeApp)}
@@ -1232,23 +1354,26 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    openAsPopup(systemState.activeApp ?? 'terminal');
+                    setControlCenterOpen(false);
+                    setFloatingPickerMode(true);
+                    setAppSwitcherOpen(true);
                   }}
                   className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-2xl bg-white/15 text-xs font-medium"
                 >
                   <PictureInPicture2 className="h-3.5 w-3.5" />
-                  <span>팝업 창 열기</span>
+                  <span>플로팅 창 선택</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => {
                     setControlCenterOpen(false);
+                    setFloatingPickerMode(false);
                     setAppSwitcherOpen(true);
                   }}
                   className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-2xl bg-white/15 text-xs font-medium"
                 >
                   <Layers className="h-3.5 w-3.5" />
-                  <span>앱 전환기</span>
+                  <span>실행 중인 앱</span>
                 </button>
               </div>
               <button
@@ -1266,22 +1391,49 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
           </div>
         )}
 
-        {/* IOS CARD APP SWITCHER */}
+        {/* XIAOMI-STYLE RUNNING APPS SWITCHER (POPUP ONLY FROM HERE) */}
         {appSwitcherOpen && (
-          <div className="absolute inset-0 z-30 flex flex-col bg-black/70 p-4 text-white backdrop-blur-2xl">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-semibold">실행 중인 리눅스 앱</span>
-              <button
-                type="button"
-                onClick={() => setAppSwitcherOpen(false)}
-                className="text-xs text-white/80"
-              >
-                닫기
-              </button>
+          <div className="absolute inset-0 z-30 flex flex-col bg-black/75 p-4 text-white backdrop-blur-2xl">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold">실행 중인 앱</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setFloatingPickerMode((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    floatingPickerMode
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-white/15 text-white/90 hover:bg-white/25'
+                  }`}
+                >
+                  <PictureInPicture2 className="h-3 w-3" />
+                  <span>플로팅 창</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFloatingPickerMode(false);
+                    setAppSwitcherOpen(false);
+                  }}
+                  className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-white/85 hover:bg-white/20"
+                >
+                  닫기
+                </button>
+              </div>
             </div>
+
+            {floatingPickerMode && (
+              <div className="mb-2.5 rounded-xl border border-blue-400/35 bg-blue-600/20 px-3 py-2 text-[11px] text-blue-100">
+                팝업 창으로 띄울 실행 중인 앱을 아래에서 직접 선택하세요.
+              </div>
+            )}
+
             {systemState.recentApps.length === 0 ? (
-              <div className="flex flex-1 items-center justify-center text-xs text-white/60">
-                최근 실행한 앱이 없습니다
+              <div className="flex flex-1 flex-col items-center justify-center gap-1 text-center text-xs text-white/60">
+                <span>최근 실행한 앱이 없습니다</span>
+                <span className="text-[11px] text-white/45">
+                  앱을 먼저 열면 여기에서 플로팅 창으로 선택할 수 있습니다
+                </span>
               </div>
             ) : (
               <div className="os-scroll flex-1 space-y-2.5 overflow-y-auto">
@@ -1289,14 +1441,21 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
                   const meta = APPS.find((a) => a.id === appId)!;
                   const Icon = meta.icon;
                   const packStyle = getIconPackClasses(iconPack, meta.gradient);
+                  const isPopupHere = popupApp === appId;
                   return (
                     <div
                       key={appId}
-                      className="flex items-center justify-between rounded-2xl border border-white/15 bg-white/10 p-3"
+                      className={`flex items-center justify-between rounded-2xl border p-3 transition-colors ${
+                        floatingPickerMode
+                          ? 'border-blue-400/45 bg-blue-950/35'
+                          : 'border-white/15 bg-white/10'
+                      }`}
                     >
                       <button
                         type="button"
-                        onClick={() => openApp(appId)}
+                        onClick={() =>
+                          floatingPickerMode ? openAsPopup(appId) : openApp(appId)
+                        }
                         className="flex flex-1 items-center gap-3 text-left"
                       >
                         <div className={`flex h-10 w-10 items-center justify-center ${iconShapeClass} ${packStyle.container} ${packStyle.icon}`}>
@@ -1304,31 +1463,54 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
                         </div>
                         <div>
                           <div className="text-sm font-semibold">{meta.name}</div>
-                          <div className="text-[11px] text-white/65">탭하여 즉시 전환</div>
+                          <div className="text-[11px] text-white/65">
+                            {floatingPickerMode
+                              ? '탭하여 플로팅 창으로 열기'
+                              : isPopupHere
+                                ? '플로팅 창 실행 중 · 탭하여 전체 전환'
+                                : '탭하여 전환'}
+                          </div>
                         </div>
                       </button>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => openAsPopup(appId)}
-                          className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
-                          title="팝업 창으로 열기"
+                          onClick={() => {
+                            if (isPopupHere) {
+                              setPopupApp(null);
+                              setPopupMinimized(false);
+                              showToast(`${meta.name} 플로팅 창 닫힘`);
+                            } else {
+                              openAsPopup(appId);
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                            isPopupHere
+                              ? 'bg-blue-600 text-white'
+                              : 'bg-white/15 text-white hover:bg-white/25'
+                          }`}
+                          title={isPopupHere ? '플로팅 창 닫기' : '플로팅 창으로 띄우기'}
                         >
-                          팝업
+                          <PictureInPicture2 className="h-3 w-3" />
+                          <span>{isPopupHere ? '켜짐' : '팝업'}</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (popupApp === appId) {
+                              setPopupApp(null);
+                              setPopupMinimized(false);
+                            }
                             onUpdateState({
                               recentApps: systemState.recentApps.filter((a) => a !== appId),
                               activeApp: systemState.activeApp === appId ? null : systemState.activeApp,
-                            })
-                          }
-                        className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
-                        aria-label={`${meta.name} 종료`}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                            });
+                          }}
+                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
+                          aria-label={`${meta.name} 종료`}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
                   );
@@ -1560,19 +1742,50 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
         </div>
       )}
 
+      {/* MODDED GBOARD KEYBOARD (Number-first default + Unlimited clipboard) */}
+      {keyboardOpen && !systemState.isLocked && (
+        <div className="relative z-40 shrink-0">
+          <GboardKeyboard
+            settings={gboardSettings}
+            onUpdateSettings={updateGboardSettings}
+            onInsertText={handleKeyboardInsert}
+            onBackspace={handleKeyboardBackspace}
+            onEnter={handleKeyboardEnter}
+            onClose={() => setKeyboardOpen(false)}
+            isLandscape={isLandscape}
+            darkMode={systemState.darkMode}
+            onNotify={showToast}
+          />
+        </div>
+      )}
+
       {/* BOTTOM GESTURE HOME INDICATOR + QUICK APP CONTROLS */}
-      <div className="pb-safe relative z-30 flex items-center justify-between bg-black/35 px-4 pt-1.5 pb-2 backdrop-blur-xl">
-        <button
-          type="button"
-          onClick={() => setTouchpadOpen((v) => !v)}
-          className={`flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors ${
-            touchpadOpen ? 'bg-blue-600 text-white' : 'text-white/75 hover:bg-white/10'
-          }`}
-          title="터치패드 & 단축키"
-        >
-          <MousePointer2 className="h-3 w-3" />
-          <span>패드</span>
-        </button>
+      <div className="pb-safe relative z-30 flex items-center justify-between gap-1 bg-black/35 px-3 pt-1.5 pb-2 backdrop-blur-xl">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setTouchpadOpen((v) => !v)}
+            className={`flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors ${
+              touchpadOpen ? 'bg-blue-600 text-white' : 'text-white/75 hover:bg-white/10'
+            }`}
+            title="터치패드 & 단축키"
+          >
+            <MousePointer2 className="h-3 w-3" />
+            <span>패드</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setKeyboardOpen((v) => !v)}
+            className={`flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors ${
+              keyboardOpen ? 'bg-blue-600 text-white' : 'text-white/75 hover:bg-white/10'
+            }`}
+            title="Gboard 개조 키보드 (숫자 행 고정 · 무제한 클립보드)"
+            aria-label="Gboard 키보드 토글"
+          >
+            <Keyboard className="h-3 w-3" />
+            <span>G</span>
+          </button>
+        </div>
 
         {/* Swipeable Home Indicator */}
         <div
@@ -1581,18 +1794,34 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
           className="flex h-7 flex-1 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
           title="위로 스와이프: 홈 / 좌우 스와이프: 최근 앱 전환"
         >
-          <div className="h-1.5 w-28 rounded-full bg-white/85 shadow-xs" />
+          <div className="h-1.5 w-24 rounded-full bg-white/85 shadow-xs" />
         </div>
 
-        <button
-          type="button"
-          onClick={() => setControlCenterOpen((v) => !v)}
-          className="flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium text-white/75 hover:bg-white/10"
-          title="제어 센터"
-        >
-          <SlidersHorizontal className="h-3 w-3" />
-          <span>제어</span>
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              setFloatingPickerMode(false);
+              setAppSwitcherOpen((v) => !v);
+            }}
+            className={`flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium transition-colors ${
+              appSwitcherOpen ? 'bg-blue-600 text-white' : 'text-white/75 hover:bg-white/10'
+            }`}
+            title="실행 중인 앱 / 플로팅 창 선택"
+          >
+            <Layers className="h-3 w-3" />
+            <span>앱</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setControlCenterOpen((v) => !v)}
+            className="flex h-7 items-center gap-1 rounded-full px-2 text-[10.5px] font-medium text-white/75 hover:bg-white/10"
+            title="제어 센터"
+          >
+            <SlidersHorizontal className="h-3 w-3" />
+            <span>제어</span>
+          </button>
+        </div>
       </div>
     </div>
   );

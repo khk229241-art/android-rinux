@@ -12,7 +12,9 @@ import {
   FolderOpen,
   Globe,
   HardDrive,
+  Infinity as InfinityIcon,
   Info,
+  Keyboard,
   Lock,
   Moon,
   Palette,
@@ -33,6 +35,13 @@ import {
 } from 'lucide-react';
 import { DISTRO_LABELS } from '../../data/installerScripts';
 import { WALLPAPERS } from '../../data/packages';
+import {
+  DEFAULT_GBOARD_SETTINGS,
+  formatClipAge,
+  GboardModSettings,
+  getKeyboardLabel,
+  KeyboardEngineId,
+} from '../../types/keyboard';
 import { AppId, DistroId, SystemState } from '../../types/os';
 import { getIconPackClasses, getIconShapeClass, ICON_PACKS, ICON_SHAPES } from '../../utils/iconTheme';
 import {
@@ -52,6 +61,9 @@ interface SettingsAppProps {
   isLandscape?: boolean;
   onToggleAutoRotate?: () => void;
   onToggleLandscape?: () => void;
+  gboardSettings?: GboardModSettings;
+  onUpdateGboardSettings?: (patch: Partial<GboardModSettings>) => void;
+  onOpenKeyboard?: () => void;
 }
 
 type SettingsPage =
@@ -68,6 +80,7 @@ type SettingsPage =
   | 'security'
   | 'accessibility'
   | 'system'
+  | 'keyboard'
   | 'developer'
   | 'about';
 
@@ -382,7 +395,12 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
   isLandscape,
   onToggleAutoRotate,
   onToggleLandscape,
+  gboardSettings,
+  onUpdateGboardSettings,
+  onOpenKeyboard,
 }) => {
+  const kb = gboardSettings ?? DEFAULT_GBOARD_SETTINGS;
+  const [kbTestText, setKbTestText] = useState('');
   const [page, setPage] = useState<SettingsPage>('root');
   const [query, setQuery] = useState('');
   const [buildTaps, setBuildTaps] = useState(0);
@@ -576,8 +594,8 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
     {
       id: 'system',
       title: '시스템',
-      subtitle: `${DISTRO_LABELS[systemState.distro].name} · ${extra.language === 'ko' ? '한국어' : 'English'} · ${extra.timezone}`,
-      keywords: '시스템 언어 시간 시간대 제스처 내비게이션 리눅스 배포판 ubuntu debian arch alpine 사용자 호스트 ssh sdcard 초기화 개발자옵션',
+      subtitle: `${DISTRO_LABELS[systemState.distro].name} · Gboard 개조 · ${extra.timezone}`,
+      keywords: '시스템 언어 키보드 gboard 숫자 클립보드 무제한 시간 시간대 제스처 내비게이션 리눅스 배포판 ubuntu debian arch alpine 사용자 호스트 ssh sdcard 초기화 개발자옵션',
       icon: Wrench,
       badgeClass: 'bg-slate-600 text-white',
       group: 4,
@@ -663,6 +681,7 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
     security: '보안 및 개인정보',
     accessibility: '접근성',
     system: '시스템',
+    keyboard: '키보드 (Gboard 개조)',
     developer: '개발자 옵션',
     about: '휴대전화 정보',
   };
@@ -1964,6 +1983,29 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
                   />
                 }
               />
+              <SettingRow
+                title="클립보드 보관 시간 무제한"
+                subtitle={
+                  kb.clipboardUnlimited
+                    ? '1시간 자동 삭제 해제됨 · 영구 보관 (Gboard 개조)'
+                    : '기본 모드 · 1시간 경과 시 자동 삭제'
+                }
+                right={
+                  <ToggleSwitch
+                    checked={kb.clipboardUnlimited}
+                    onChange={() => {
+                      onUpdateGboardSettings?.({ clipboardUnlimited: !kb.clipboardUnlimited });
+                      showToast(
+                        !kb.clipboardUnlimited
+                          ? '클립보드 시간 무제한 보관이 켜졌습니다.'
+                          : '기본 1시간 자동 삭제 모드로 전환되었습니다.',
+                      );
+                    }}
+                    label="클립보드 무제한 보관 토글"
+                    accent="emerald"
+                  />
+                }
+              />
             </SectionGroup>
           </>
         );
@@ -2195,6 +2237,16 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
                   </div>
                 </div>
               )}
+              <SettingRow
+                title="기본 키보드 (화면 키보드)"
+                subtitle={
+                  kb.defaultKeyboard === 'gboard-mod'
+                    ? `Gboard 개조 · ${kb.alwaysNumberRow ? '숫자 행 고정' : '일반'} · 클립보드 ${kb.clipboardUnlimited ? '무제한' : '1시간'}`
+                    : getKeyboardLabel(kb.defaultKeyboard)
+                }
+                onClick={() => setPage('keyboard')}
+                right={<ChevronRight className="h-4 w-4 text-slate-400" />}
+              />
             </SectionGroup>
 
             <SectionGroup label="브리지 · 개발자 · 설치">
@@ -2277,6 +2329,211 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
                 </div>
               </div>
             )}
+          </>
+        );
+
+      case 'keyboard':
+        return (
+          <>
+            <SectionGroup label="기본 입력기 선택">
+              {(
+                [
+                  {
+                    id: 'gboard-mod' as KeyboardEngineId,
+                    title: 'Gboard (개조 기본)',
+                    sub: '일반 한글/영문 키보드 · 상단 숫자 행 고정 · 클립보드 시간 무제한',
+                  },
+                  {
+                    id: 'gboard-stock' as KeyboardEngineId,
+                    title: 'Gboard (순정)',
+                    sub: '일반 문자 기본 실행 · Google 순정 동작',
+                  },
+                  {
+                    id: 'aosp' as KeyboardEngineId,
+                    title: 'AOSP 기본 키보드',
+                    sub: '경량 기본 입력기',
+                  },
+                ]
+              ).map((opt) => {
+                const selected = kb.defaultKeyboard === opt.id;
+                return (
+                  <SettingRow
+                    key={opt.id}
+                    title={opt.title}
+                    subtitle={opt.sub}
+                    onClick={() => {
+                      if (opt.id === 'gboard-mod') {
+                        onUpdateGboardSettings?.({
+                          defaultKeyboard: opt.id,
+                          numberDefaultMode: false,
+                          alwaysNumberRow: true,
+                          clipboardUnlimited: true,
+                        });
+                      } else {
+                        onUpdateGboardSettings?.({ defaultKeyboard: opt.id });
+                      }
+                      showToast(`기본 키보드 변경: ${opt.title}`);
+                    }}
+                    right={
+                      <span
+                        className={`flex h-5 w-5 items-center justify-center rounded-full border ${
+                          selected
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-slate-300 dark:border-zinc-600'
+                        }`}
+                      >
+                        {selected && <Check className="h-3 w-3" />}
+                      </span>
+                    }
+                  />
+                );
+              })}
+            </SectionGroup>
+
+            <SectionGroup label="Gboard 개조 패치 옵션">
+              <SettingRow
+                title="문자 모드에서 상단 숫자 행 고정"
+                subtitle="한글/영문 입력 중에도 1~0 숫자 줄을 항상 표시"
+                right={
+                  <ToggleSwitch
+                    checked={kb.alwaysNumberRow}
+                    onChange={() =>
+                      onUpdateGboardSettings?.({ alwaysNumberRow: !kb.alwaysNumberRow })
+                    }
+                    label="상단 숫자 행 고정"
+                  />
+                }
+              />
+              <SettingRow
+                title="클립보드 시간 무제한 보관"
+                subtitle={
+                  kb.clipboardUnlimited
+                    ? '1시간 자동 삭제 제한 해제됨 · 삭제 전까지 영구 보관'
+                    : '꺼짐 · 1시간이 지난 비고정 항목은 자동 삭제'
+                }
+                right={
+                  <ToggleSwitch
+                    checked={kb.clipboardUnlimited}
+                    onChange={() => {
+                      const next = !kb.clipboardUnlimited;
+                      onUpdateGboardSettings?.({ clipboardUnlimited: next });
+                      showToast(
+                        next
+                          ? '클립보드 보관 시간이 무제한으로 설정되었습니다.'
+                          : '기본 1시간 자동 삭제 모드로 변경되었습니다.',
+                      );
+                    }}
+                    label="클립보드 무제한 보관"
+                    accent="emerald"
+                  />
+                }
+              />
+            </SectionGroup>
+
+            <SectionGroup label="키보드 바로 테스트">
+              <div className="space-y-2.5 py-2.5">
+                <input
+                  type="text"
+                  value={kbTestText}
+                  onChange={(e) => setKbTestText(e.target.value)}
+                  placeholder="여기를 탭하고 아래 버튼으로 Gboard 테스트..."
+                  className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-stone-50 px-3 text-xs focus:border-blue-500 focus:outline-none dark:border-zinc-700 dark:bg-zinc-950"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenKeyboard?.();
+                    showToast('Gboard 개조 키보드를 열었습니다.');
+                  }}
+                  className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-xs font-semibold text-white hover:bg-blue-500 active:scale-[0.99] transition-transform"
+                >
+                  <Keyboard className="h-4 w-4" />
+                  <span>Gboard 키보드 열어 테스트하기</span>
+                </button>
+              </div>
+            </SectionGroup>
+
+            <SectionGroup label={`클립보드 보관함 (${kb.clipboardItems.length}개)`}>
+              <div className="space-y-2 py-2.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-zinc-400">
+                  <span className="inline-flex items-center gap-1">
+                    <InfinityIcon className="h-3.5 w-3.5 text-emerald-500" />
+                    {kb.clipboardUnlimited
+                      ? '보관 정책: 시간 무제한 (만료 없음)'
+                      : '보관 정책: 1시간 후 자동 만료'}
+                  </span>
+                  {kb.clipboardItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateGboardSettings?.({
+                          clipboardItems: kb.clipboardItems.filter((item) => item.pinned),
+                        });
+                        showToast('고정되지 않은 클립보드 항목을 비웠습니다.');
+                      }}
+                      className="text-[11px] font-medium text-rose-600 hover:underline dark:text-rose-400"
+                    >
+                      비고정 비우기
+                    </button>
+                  )}
+                </div>
+
+                {kb.clipboardItems.length === 0 ? (
+                  <div className="rounded-xl bg-slate-100 py-4 text-center text-[11px] text-slate-500 dark:bg-zinc-800/60 dark:text-zinc-400">
+                    저장된 클립보드 항목이 없습니다.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {kb.clipboardItems.map((item) => {
+                      const olderThanHour = Date.now() - item.createdAt >= 1000 * 60 * 60;
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex items-center gap-2 rounded-xl bg-slate-100/90 px-3 py-2 dark:bg-zinc-800/70"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate font-mono text-[11px] font-medium">
+                              {item.text}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-500 dark:text-zinc-400">
+                              <span>{formatClipAge(item.createdAt)}</span>
+                              {olderThanHour && kb.clipboardUnlimited && (
+                                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                  만료 안 됨 · 무제한
+                                </span>
+                              )}
+                              {item.pinned && (
+                                <span className="font-semibold text-blue-600 dark:text-blue-400">
+                                  고정됨
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateGboardSettings?.({
+                                clipboardItems: kb.clipboardItems.filter((c) => c.id !== item.id),
+                              })
+                            }
+                            className="rounded-lg p-1.5 text-slate-400 hover:text-rose-500"
+                            aria-label="클립 항목 삭제"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </SectionGroup>
+
+            <div className="rounded-2xl border border-blue-200/80 bg-blue-50/70 p-3 text-[11px] leading-relaxed text-blue-900 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-blue-200">
+              실제 안드로이드 기기에서는 <strong>설정 → 시스템 → 키보드</strong>에서 Gboard를 기본으로 두고,
+              <strong> Gboard 설정 → 환경설정 → 숫자 행</strong>을 켜며, 1시간 제한 없는 클립보드는
+              고정(Pin) 기능 또는 개조(Mod) 모듈을 함께 적용해 사용할 수 있습니다.
+            </div>
           </>
         );
 
@@ -2587,7 +2844,7 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
               type="button"
               onClick={() => {
                 setConfirmReset(false);
-                setPage(page === 'developer' ? 'system' : 'root');
+                setPage(page === 'developer' || page === 'keyboard' ? 'system' : 'root');
               }}
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-700 hover:bg-slate-200/70 dark:text-zinc-200 dark:hover:bg-zinc-800"
               aria-label="뒤로 가기"
