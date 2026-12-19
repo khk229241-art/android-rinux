@@ -48,6 +48,10 @@ interface SettingsAppProps {
   onResetOs: () => void;
   onOpenTouchpad?: () => void;
   onOpenApp?: (id: AppId) => void;
+  autoRotate?: boolean;
+  isLandscape?: boolean;
+  onToggleAutoRotate?: () => void;
+  onToggleLandscape?: () => void;
 }
 
 type SettingsPage =
@@ -374,6 +378,10 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
   onResetOs,
   onOpenTouchpad,
   onOpenApp,
+  autoRotate,
+  isLandscape,
+  onToggleAutoRotate,
+  onToggleLandscape,
 }) => {
   const [page, setPage] = useState<SettingsPage>('root');
   const [query, setQuery] = useState('');
@@ -1158,15 +1166,33 @@ export const SettingsApp: React.FC<SettingsAppProps> = ({
               />
               <SettingRow
                 title="화면 자동 회전"
-                subtitle="기기를 가로로 돌리면 화면 자동 전환"
+                subtitle="휴대폰을 가로로 돌리면 자동으로 가로 모드 전환"
                 right={
                   <ToggleSwitch
-                    checked={extra.autoRotate}
-                    onChange={() => updateExtra({ autoRotate: !extra.autoRotate })}
+                    checked={autoRotate ?? extra.autoRotate}
+                    onChange={() => {
+                      if (onToggleAutoRotate) onToggleAutoRotate();
+                      updateExtra({ autoRotate: !(autoRotate ?? extra.autoRotate) });
+                    }}
                     label="자동 회전 토글"
                   />
                 }
               />
+              {onToggleLandscape && (
+                <SettingRow
+                  title="가로 / 세로 모드 즉시 전환"
+                  subtitle={isLandscape ? '현재: 가로 모드 (6×4 홈 화면)' : '현재: 세로 모드 (4×6 홈 화면)'}
+                  right={
+                    <button
+                      type="button"
+                      onClick={onToggleLandscape}
+                      className="min-h-[34px] rounded-lg bg-blue-600 px-3 text-xs font-medium text-white whitespace-nowrap"
+                    >
+                      {isLandscape ? '세로로 전환' : '가로로 전환'}
+                    </button>
+                  }
+                />
+              )}
             </SectionGroup>
           </>
         );

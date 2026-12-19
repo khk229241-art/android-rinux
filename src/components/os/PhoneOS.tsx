@@ -11,11 +11,16 @@ import {
   Globe,
   Layers,
   Lock,
+  Maximize2,
   MessageSquareCode,
+  Minimize2,
+  Minus,
   Moon,
   MousePointer2,
   Package,
+  PictureInPicture2,
   Play,
+  RotateCw,
   Search,
   Settings,
   ShoppingBag,
@@ -143,6 +148,80 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
   const [cursorPos, setCursorPos] = useState({ x: 50, y: 50 });
   const [clickRipple, setClickRipple] = useState<'left' | 'right' | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Auto-rotate & landscape orientation state
+  const [autoRotate, setAutoRotate] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('linos_rotation_v1');
+      if (saved) return Boolean(JSON.parse(saved).autoRotate ?? true);
+    } catch {
+      // ignore
+    }
+    return true;
+  });
+  const [isLandscape, setIsLandscape] = useState<boolean>(false);
+
+  // Samsung Pop-up View / Xiaomi Floating Window state
+  const [popupApp, setPopupApp] = useState<AppId | null>(null);
+  const [popupMinimized, setPopupMinimized] = useState<boolean>(false);
+  const [popupSize, setPopupSize] = useState<'sm' | 'md'>('sm');
+  const [popupPos, setPopupPos] = useState<{ x: number; y: number }>({ x: 24, y: 64 });
+  const popupDragRef = useRef<{ startX: number; startY: number; originX: number; originY: number } | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('linos_rotation_v1', JSON.stringify({ autoRotate }));
+    } catch {
+      // ignore
+    }
+  }, [autoRotate]);
+
+  useEffect(() => {
+    if (!autoRotate || typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(orientation: landscape) and (max-height: 600px)');
+    const apply = () => setIsLandscape(mq.matches);
+    apply();
+    mq.addEventListener?.('change', apply);
+    return () => mq.removeEventListener?.('change', apply);
+  }, [autoRotate]);
+
+  const openAsPopup = (appId: AppId) => {
+    setPopupApp(appId);
+    setPopupMinimized(false);
+    setPopupPos({ x: isLandscape ? 220 : 28, y: isLandscape ? 38 : 68 });
+    setAppSwitcherOpen(false);
+    setControlCenterOpen(false);
+    if (systemState.activeApp === appId) {
+      onUpdateState({ activeApp: null });
+    }
+    showToast(`${APPS.find((a) => a.id === appId)?.name ?? appId} 팝업 창으로 열림`);
+  };
+
+  const onPopupDragStart = (e: React.PointerEvent) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    popupDragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: popupPos.x,
+      originY: popupPos.y,
+    };
+  };
+
+  const onPopupDragMove = (e: React.PointerEvent) => {
+    if (!popupDragRef.current) return;
+    const dx = e.clientX - popupDragRef.current.startX;
+    const dy = e.clientY - popupDragRef.current.startY;
+    const maxW = isLandscape ? 700 : 320;
+    const maxH = isLandscape ? 320 : 620;
+    setPopupPos({
+      x: Math.max(4, Math.min(maxW, popupDragRef.current.originX + dx)),
+      y: Math.max(36, Math.min(maxH, popupDragRef.current.originY + dy)),
+    });
+  };
+
+  const onPopupDragEnd = () => {
+    popupDragRef.current = null;
+  };
 
   const [editorTargetPath, setEditorTargetPath] = useState<string | null>(null);
   const [selectedApkPath, setSelectedApkPath] = useState<string | null>(null);
@@ -464,12 +543,152 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
 
   const activePkgInstalling = packages.find((p) => p.id === installingPkgId);
 
+  const renderAppBody = (appId: AppId) => {
+    switch (appId) {
+      case 'vm':
+        return (
+          <VmApp
+            systemState={systemState}
+            onUpdateState={onUpdateState}
+            onOpenApp={openApp}
+            onEnterLiveVmDesktop={goHome}
+          />
+        );
+      case 'localai':
+        return (
+          <LocalAiApp
+            systemState={systemState}
+            onRunInTerminal={handleRunInTerminal}
+            onAddShortcut={addShortcut}
+            onRemoveShortcut={removeShortcut}
+          />
+        );
+      case 'firefox':
+        return <FirefoxApp />;
+      case 'playstore':
+        return (
+          <PlayStoreApp
+            onOpenApp={openApp}
+            onRunInTerminal={handleRunInTerminal}
+            onAddShortcut={addShortcut}
+          />
+        );
+      case 'apk':
+        return (
+          <ApkBridgeApp
+            fsRoot={fsRoot}
+            installedApks={installedApks}
+            onInstallApk={(apk) => {
+              setInstalledApks((prev) => [apk, ...prev]);
+              const isWine = apk.runtime.includes('Wine');
+              const cleanName = apk.name
+                .replace(/\.(apk|exe|msi)$/i, '')
+                .replace(/[-_]+/g, ' ')
+                .trim();
+              addShortcut({
+                id: `apk-${apk.id}`,
+                name: cleanName.slice(0, 12) || apk.name.slice(0, 12),
+                kind: isWine ? 'wine' : 'apk',
+                accentColor: isWine ? '#7c3aed' : '#0d9488',
+                subtitle: `${apk.runtime} · ${apk.sizeLabel}`,
+                command: isWine
+                  ? `linos-wine-run ${apk.name}`
+                  : `linos-apk-install /sdcard/Download/${apk.name}`,
+              });
+            }}
+            onRunInTerminal={handleRunInTerminal}
+            selectedApkPath={selectedApkPath}
+          />
+        );
+      case 'terminal':
+        return (
+          <TerminalApp
+            fsRoot={fsRoot}
+            setFsRoot={setFsRoot}
+            packages={packages}
+            onTogglePackage={handleTogglePackageWithShortcut}
+            systemState={systemState}
+            onUpdateState={onUpdateState}
+            pendingCommand={pendingTerminalCmd}
+            onConsumePendingCommand={() => setPendingTerminalCmd(null)}
+            onCloseApp={goHome}
+          />
+        );
+      case 'files':
+        return (
+          <FilesApp
+            fsRoot={fsRoot}
+            setFsRoot={setFsRoot}
+            username={systemState.username}
+            onOpenInEditor={handleOpenInEditor}
+            onOpenApk={handleOpenApk}
+          />
+        );
+      case 'packages':
+        return (
+          <PackagesApp
+            packages={packages}
+            distro={systemState.distro}
+            installingPkgId={installingPkgId}
+            onTogglePackage={handleTogglePackageWithShortcut}
+          />
+        );
+      case 'editor':
+        return (
+          <EditorApp
+            fsRoot={fsRoot}
+            setFsRoot={setFsRoot}
+            username={systemState.username}
+            initialFilePath={editorTargetPath}
+            onRunInTerminal={handleRunInTerminal}
+          />
+        );
+      case 'monitor':
+        return (
+          <MonitorApp
+            systemState={systemState}
+            onToggleSsh={() => onUpdateState({ sshEnabled: !systemState.sshEnabled })}
+            onToggleWayland={() => onUpdateState({ waylandDisplay: !systemState.waylandDisplay })}
+            onUpdateState={onUpdateState}
+            onRunInTerminal={handleRunInTerminal}
+          />
+        );
+      case 'installer':
+        return <InstallerApp systemState={systemState} onUpdateState={onUpdateState} />;
+      case 'docs':
+        return (
+          <DocsApp
+            onOpenTouchpad={() => setTouchpadOpen(true)}
+            onOpenTerminal={() => openApp('terminal')}
+          />
+        );
+      case 'settings':
+        return (
+          <SettingsApp
+            systemState={systemState}
+            onUpdateState={onUpdateState}
+            onResetOs={handleResetAll}
+            onOpenTouchpad={() => setTouchpadOpen(true)}
+            onOpenApp={openApp}
+            autoRotate={autoRotate}
+            isLandscape={isLandscape}
+            onToggleAutoRotate={() => setAutoRotate((v) => !v)}
+            onToggleLandscape={() => setIsLandscape((v) => !v)}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <div
       className={`relative mx-auto flex flex-col overflow-hidden select-none transition-all duration-300 os-spring ${
-        isFullscreen
-          ? 'h-[100dvh] w-full max-w-[440px] lg:max-w-[420px] lg:h-[820px] lg:rounded-[48px] lg:border-[8px] lg:border-zinc-800 lg:shadow-2xl'
-          : 'h-[100dvh] w-full lg:h-[780px] lg:w-[390px] lg:rounded-[48px] lg:border-[8px] lg:border-zinc-800 lg:shadow-2xl'
+        isLandscape
+          ? 'h-[100dvh] w-full lg:h-[430px] lg:w-[820px] lg:rounded-[40px] lg:border-[8px] lg:border-zinc-800 lg:shadow-2xl'
+          : isFullscreen
+            ? 'h-[100dvh] w-full max-w-[440px] lg:max-w-[420px] lg:h-[820px] lg:rounded-[48px] lg:border-[8px] lg:border-zinc-800 lg:shadow-2xl'
+            : 'h-[100dvh] w-full lg:h-[780px] lg:w-[390px] lg:rounded-[48px] lg:border-[8px] lg:border-zinc-800 lg:shadow-2xl'
       }`}
       ref={screenRef}
     >
@@ -596,124 +815,36 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
             </div>
           </div>
         ) : systemState.activeApp ? (
-          /* ACTIVE APP CONTAINER */
-          <div className="h-full w-full overflow-hidden rounded-t-2xl bg-stone-50 shadow-2xl transition-all duration-200 os-spring dark:bg-zinc-950">
-            {systemState.activeApp === 'vm' && (
-              <VmApp
-                systemState={systemState}
-                onUpdateState={onUpdateState}
-                onOpenApp={openApp}
-                onEnterLiveVmDesktop={goHome}
-              />
-            )}
-            {systemState.activeApp === 'localai' && (
-              <LocalAiApp
-                systemState={systemState}
-                onRunInTerminal={handleRunInTerminal}
-                onAddShortcut={addShortcut}
-                onRemoveShortcut={removeShortcut}
-              />
-            )}
-            {systemState.activeApp === 'firefox' && <FirefoxApp />}
-            {systemState.activeApp === 'playstore' && (
-              <PlayStoreApp
-                onOpenApp={openApp}
-                onRunInTerminal={handleRunInTerminal}
-                onAddShortcut={addShortcut}
-              />
-            )}
-            {systemState.activeApp === 'apk' && (
-              <ApkBridgeApp
-                fsRoot={fsRoot}
-                installedApks={installedApks}
-                onInstallApk={(apk) => {
-                  setInstalledApks((prev) => [apk, ...prev]);
-                  const isWine = apk.runtime.includes('Wine');
-                  const cleanName = apk.name
-                    .replace(/\.(apk|exe|msi)$/i, '')
-                    .replace(/[-_]+/g, ' ')
-                    .trim();
-                  addShortcut({
-                    id: `apk-${apk.id}`,
-                    name: cleanName.slice(0, 12) || apk.name.slice(0, 12),
-                    kind: isWine ? 'wine' : 'apk',
-                    accentColor: isWine ? '#7c3aed' : '#0d9488',
-                    subtitle: `${apk.runtime} · ${apk.sizeLabel}`,
-                    command: isWine
-                      ? `linos-wine-run ${apk.name}`
-                      : `linos-apk-install /sdcard/Download/${apk.name}`,
-                  });
-                }}
-                onRunInTerminal={handleRunInTerminal}
-                selectedApkPath={selectedApkPath}
-              />
-            )}
-            {systemState.activeApp === 'terminal' && (
-              <TerminalApp
-                fsRoot={fsRoot}
-                setFsRoot={setFsRoot}
-                packages={packages}
-                onTogglePackage={handleTogglePackageWithShortcut}
-                systemState={systemState}
-                onUpdateState={onUpdateState}
-                pendingCommand={pendingTerminalCmd}
-                onConsumePendingCommand={() => setPendingTerminalCmd(null)}
-                onCloseApp={goHome}
-              />
-            )}
-            {systemState.activeApp === 'files' && (
-              <FilesApp
-                fsRoot={fsRoot}
-                setFsRoot={setFsRoot}
-                username={systemState.username}
-                onOpenInEditor={handleOpenInEditor}
-                onOpenApk={handleOpenApk}
-              />
-            )}
-            {systemState.activeApp === 'packages' && (
-              <PackagesApp
-                packages={packages}
-                distro={systemState.distro}
-                installingPkgId={installingPkgId}
-                onTogglePackage={handleTogglePackageWithShortcut}
-              />
-            )}
-            {systemState.activeApp === 'editor' && (
-              <EditorApp
-                fsRoot={fsRoot}
-                setFsRoot={setFsRoot}
-                username={systemState.username}
-                initialFilePath={editorTargetPath}
-                onRunInTerminal={handleRunInTerminal}
-              />
-            )}
-            {systemState.activeApp === 'monitor' && (
-              <MonitorApp
-                systemState={systemState}
-                onToggleSsh={() => onUpdateState({ sshEnabled: !systemState.sshEnabled })}
-                onToggleWayland={() => onUpdateState({ waylandDisplay: !systemState.waylandDisplay })}
-                onUpdateState={onUpdateState}
-                onRunInTerminal={handleRunInTerminal}
-              />
-            )}
-            {systemState.activeApp === 'installer' && (
-              <InstallerApp systemState={systemState} onUpdateState={onUpdateState} />
-            )}
-            {systemState.activeApp === 'docs' && (
-              <DocsApp
-                onOpenTouchpad={() => setTouchpadOpen(true)}
-                onOpenTerminal={() => openApp('terminal')}
-              />
-            )}
-            {systemState.activeApp === 'settings' && (
-              <SettingsApp
-                systemState={systemState}
-                onUpdateState={onUpdateState}
-                onResetOs={handleResetAll}
-                onOpenTouchpad={() => setTouchpadOpen(true)}
-                onOpenApp={openApp}
-              />
-            )}
+          /* ACTIVE APP CONTAINER (with Samsung/Xiaomi Pop-up Handle) */
+          <div className="flex h-full w-full flex-col overflow-hidden rounded-t-2xl bg-stone-50 shadow-2xl transition-all duration-200 os-spring dark:bg-zinc-950">
+            <div className="flex h-6 shrink-0 items-center justify-between border-b border-slate-200/70 bg-stone-100/90 px-2.5 dark:border-zinc-800 dark:bg-zinc-900">
+              <span className="truncate text-[10px] font-medium text-slate-500 dark:text-zinc-400">
+                {APPS.find((a) => a.id === systemState.activeApp)?.name}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => openAsPopup(systemState.activeApp!)}
+                  className="inline-flex h-5 items-center gap-1 rounded px-1.5 text-[10px] font-medium text-slate-600 hover:bg-slate-200/80 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  title="작은 팝업 창으로 띄우기"
+                >
+                  <Minimize2 className="h-2.5 w-2.5" />
+                  <span>팝업 창</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsLandscape((v) => !v)}
+                  className="inline-flex h-5 items-center justify-center rounded px-1 text-slate-600 hover:bg-slate-200/80 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  title="가로/세로 회전"
+                  aria-label="가로/세로 회전"
+                >
+                  <RotateCw className="h-2.5 w-2.5" />
+                </button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">
+              {renderAppBody(systemState.activeApp)}
+            </div>
           </div>
         ) : (
           /* IPHONE-STYLE MINIMALIST HOME SCREEN */
@@ -722,7 +853,7 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
             onPointerUp={onHomePointerUp}
             className="flex h-full flex-col justify-between px-4 pt-3 pb-3"
           >
-            {/* Swipeable Auto-Paginated 4x6 Icon Pages (24 icons/page) */}
+            {/* Swipeable Auto-Paginated 4x6 (or 6x4 landscape) Icon Pages */}
             <div className="flex-1 overflow-hidden">
               <div
                 className="flex h-full transition-transform duration-300 os-spring"
@@ -737,7 +868,11 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
                     style={{ width: `${100 / totalPages}%` }}
                     className="h-full shrink-0 px-0.5"
                   >
-                    <div className="grid h-full grid-cols-4 grid-rows-6 gap-x-2 gap-y-1.5 content-start">
+                    <div
+                      className={`grid h-full gap-x-2 gap-y-1.5 content-start ${
+                        isLandscape ? 'grid-cols-6 grid-rows-4' : 'grid-cols-4 grid-rows-6'
+                      }`}
+                    >
                       {pageItems.map((item) => {
                         if (item.kind === 'builtin') {
                           const { app } = item;
@@ -1075,6 +1210,37 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
+                  onClick={() => setAutoRotate((v) => !v)}
+                  className={`min-h-[42px] flex items-center justify-center gap-1.5 rounded-2xl text-xs font-medium ${
+                    autoRotate ? 'bg-blue-600 text-white' : 'bg-white/15 text-white/80'
+                  }`}
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  <span>자동 회전 {autoRotate ? '켜짐' : '꺼짐'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLandscape((v) => !v);
+                    setControlCenterOpen(false);
+                  }}
+                  className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-2xl bg-white/15 text-xs font-medium"
+                >
+                  <Smartphone className={`h-3.5 w-3.5 ${isLandscape ? '' : 'rotate-90'}`} />
+                  <span>{isLandscape ? '세로 모드' : '가로 모드'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    openAsPopup(systemState.activeApp ?? 'terminal');
+                  }}
+                  className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-2xl bg-white/15 text-xs font-medium"
+                >
+                  <PictureInPicture2 className="h-3.5 w-3.5" />
+                  <span>팝업 창 열기</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => {
                     setControlCenterOpen(false);
                     setAppSwitcherOpen(true);
@@ -1084,18 +1250,18 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
                   <Layers className="h-3.5 w-3.5" />
                   <span>앱 전환기</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setControlCenterOpen(false);
-                    onUpdateState({ isLocked: true });
-                  }}
-                  className="min-h-[42px] flex items-center justify-center gap-1.5 rounded-2xl bg-white/15 text-xs font-medium"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  <span>화면 잠금</span>
-                </button>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setControlCenterOpen(false);
+                  onUpdateState({ isLocked: true });
+                }}
+                className="min-h-[40px] flex w-full items-center justify-center gap-1.5 rounded-2xl bg-white/15 text-xs font-medium"
+              >
+                <Lock className="h-3.5 w-3.5" />
+                <span>화면 잠금</span>
+              </button>
             </div>
           </div>
         )}
@@ -1141,19 +1307,29 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
                           <div className="text-[11px] text-white/65">탭하여 즉시 전환</div>
                         </div>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onUpdateState({
-                            recentApps: systemState.recentApps.filter((a) => a !== appId),
-                            activeApp: systemState.activeApp === appId ? null : systemState.activeApp,
-                          })
-                        }
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openAsPopup(appId)}
+                          className="rounded-lg bg-white/15 px-2 py-1 text-[11px] font-medium text-white hover:bg-white/25"
+                          title="팝업 창으로 열기"
+                        >
+                          팝업
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateState({
+                              recentApps: systemState.recentApps.filter((a) => a !== appId),
+                              activeApp: systemState.activeApp === appId ? null : systemState.activeApp,
+                            })
+                          }
                         className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20"
                         aria-label={`${meta.name} 종료`}
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
+                      </div>
                     </div>
                   );
                 })}
@@ -1273,6 +1449,109 @@ export const PhoneOS: React.FC<PhoneOSProps> = ({
           </div>
         </div>
       )}
+
+      {/* SAMSUNG POP-UP / XIAOMI FLOATING WINDOW */}
+      {popupApp && !systemState.isLocked && (() => {
+        const meta = APPS.find((a) => a.id === popupApp);
+        if (!meta) return null;
+        const PopupIcon = meta.icon;
+        const packStyle = getIconPackClasses(iconPack, meta.gradient);
+
+        if (popupMinimized) {
+          return (
+            <button
+              type="button"
+              onPointerDown={onPopupDragStart}
+              onPointerMove={onPopupDragMove}
+              onPointerUp={onPopupDragEnd}
+              onClick={() => setPopupMinimized(false)}
+              style={{ left: `${popupPos.x}px`, top: `${popupPos.y}px` }}
+              className={`absolute z-40 flex h-12 w-12 cursor-grab touch-none items-center justify-center rounded-full shadow-2xl ring-2 ring-white/80 active:cursor-grabbing ${packStyle.container} ${packStyle.icon}`}
+              title={`${meta.name} 팝업 복원`}
+              aria-label={`${meta.name} 팝업 복원`}
+            >
+              <PopupIcon className="h-5 w-5" />
+            </button>
+          );
+        }
+
+        const widthClass = isLandscape
+          ? popupSize === 'md'
+            ? 'w-[420px] h-[300px]'
+            : 'w-[300px] h-[250px]'
+          : popupSize === 'md'
+            ? 'w-[325px] h-[440px]'
+            : 'w-[255px] h-[335px]';
+
+        return (
+          <div
+            style={{ left: `${popupPos.x}px`, top: `${popupPos.y}px` }}
+            className={`absolute z-40 flex flex-col overflow-hidden rounded-2xl border border-slate-300/80 bg-white shadow-2xl ring-1 ring-black/15 dark:border-zinc-700 dark:bg-zinc-950 ${widthClass}`}
+          >
+            <div
+              onPointerDown={onPopupDragStart}
+              onPointerMove={onPopupDragMove}
+              onPointerUp={onPopupDragEnd}
+              className="flex h-8 shrink-0 cursor-grab touch-none items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/95 px-2.5 text-slate-800 active:cursor-grabbing dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100"
+            >
+              <div className="flex min-w-0 items-center gap-1.5">
+                <PopupIcon className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                <span className="truncate text-[11px] font-semibold">{meta.name}</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => setPopupSize((s) => (s === 'sm' ? 'md' : 'sm'))}
+                  className="rounded px-1.5 py-0.5 text-[10px] font-medium hover:bg-slate-200 dark:hover:bg-zinc-800"
+                  title="창 크기 전환"
+                >
+                  {popupSize === 'sm' ? '크게' : '작게'}
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => setPopupMinimized(true)}
+                  className="rounded p-1 hover:bg-slate-200 dark:hover:bg-zinc-800"
+                  aria-label="버블로 접기"
+                  title="버블로 접기"
+                >
+                  <Minus className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => {
+                    const target = popupApp;
+                    setPopupApp(null);
+                    setPopupMinimized(false);
+                    openApp(target);
+                  }}
+                  className="rounded p-1 hover:bg-slate-200 dark:hover:bg-zinc-800"
+                  aria-label="전체 화면으로 확대"
+                  title="전체 화면으로 확대"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => {
+                    setPopupApp(null);
+                    setPopupMinimized(false);
+                  }}
+                  className="rounded p-1 text-rose-600 hover:bg-rose-100 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                  aria-label="팝업 닫기"
+                  title="팝업 닫기"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-hidden">{renderAppBody(popupApp)}</div>
+          </div>
+        );
+      })()}
 
       {/* Subtle Toast Notice */}
       {toastMsg && (

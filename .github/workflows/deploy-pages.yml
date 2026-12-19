@@ -31,6 +31,7 @@ jobs:
           cp public/manual.html _site/index.html
           cp public/manual.html _site/manual.html
           cp public/install.sh _site/install.sh
+          if [ -d public/assets ]; then cp -r public/assets _site/assets; fi
           touch _site/.nojekyll
 
       - name: Setup Pages
