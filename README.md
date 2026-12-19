@@ -4,7 +4,7 @@
 **초기 설치 준비앱(`LinOS-Setup-Helper.apk`)**, **Termux `proot-distro` 한 줄 링크 설치**, **PC 연결 ADB 전자동 설치**, 그리고 **로컬 AI(통합 VRAM 최대 60GB · Hugging Face Qwen3 abliterated · Antigravity CLI)** 설정까지 한곳에 담았습니다.
 
 > 📥 **APK 바로 받기:** 이 저장소 오른쪽의 **[Releases → Latest](../../releases/latest)** 에서 **`LinOS-Setup-Helper.apk`**를 내려받으세요.  
-> 📘 **상세 사용 설명서 (HTML):** [`docs/manual.html`](./docs/manual.html) (주제별 클릭 펼침 + 검색 + 복사 지원)
+> 🌐 **사용 설명서 웹 페이지 (GitHub Pages):** `https://<아이디>.github.io/<저장소>/` *(HTML 코드가 아닌 실제 웹 페이지로 열립니다! 저장소 **Settings → Pages → Source: GitHub Actions**를 한 번만 켜면 자동 배포됩니다.)*
 
 ---
 

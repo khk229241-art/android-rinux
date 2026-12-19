@@ -5,10 +5,12 @@ import {
   Download,
   FileArchive,
   FileCode2,
+  Globe,
   HardDrive,
   MousePointer2,
   Smartphone,
   Terminal,
+  X,
 } from 'lucide-react';
 import { DESKTOP_LABELS, DISTRO_LABELS, generateInstallScript } from '../../data/installerScripts';
 import { AppId, DesktopEnvId, DistroId, InstallMethodId, SystemState } from '../../types/os';
@@ -38,6 +40,7 @@ export const DeploymentStudio: React.FC<DeploymentStudioProps> = ({
   const [selectedPreviewPath, setSelectedPreviewPath] = useState<string>('install-overlay.sh');
   const [githubRepo, setGithubRepo] = useState('');
   const [linkCopied, setLinkCopied] = useState(false);
+  const [manualModalOpen, setManualModalOpen] = useState(false);
 
   const installScriptUrl = useMemo(() => {
     const clean = githubRepo.trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
@@ -297,18 +300,29 @@ export const DeploymentStudio: React.FC<DeploymentStudioProps> = ({
               브라우저에서는 APK 바이너리를 직접 서명·컴파일할 수 없어, <strong>바로 빌드되는 Kotlin 앱 소스</strong>(<code className="font-mono">android-bootstrap/</code>)와 <strong>GitHub Actions 자동 APK 빌드 설정</strong>(<code className="font-mono">.github/workflows/build-apk.yml</code>)을 넣어 두었습니다.
             </p>
             <ol className="mt-2.5 space-y-1 text-xs text-slate-700 dark:text-zinc-300 list-decimal list-inside">
-              <li>이 프로젝트를 GitHub에 게시합니다.</li>
-              <li>저장소 상단 <strong>Actions</strong> 탭 → <strong>Build LinOS Setup Helper APK</strong>를 클릭합니다.</li>
-              <li>빌드 완료 후 하단 Artifacts에서 <strong>LinOS-Setup-Helper-APK</strong>를 휴대폰에 받아 설치합니다.</li>
+              <li>이 프로젝트를 GitHub에 푸시합니다.</li>
+              <li>약 3~5분 뒤 저장소 오른쪽 <strong>Releases → Latest</strong>를 엽니다.</li>
+              <li><strong>LinOS-Setup-Helper.apk</strong>를 휴대폰에 바로 받아 설치합니다.</li>
             </ol>
-            <a
-              href="/manual.html"
-              download="LinOS-Mobile-Manual.html"
-              className="mt-3 min-h-[40px] inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 whitespace-nowrap"
-            >
-              <Download className="h-3.5 w-3.5" />
-              <span>완전 초보용 HTML 사용 설명서 받기</span>
-            </a>
+            <div className="mt-3 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setManualModalOpen(true)}
+                className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-zinc-100 dark:text-zinc-900 whitespace-nowrap"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>설명서 페이지 바로 열기</span>
+              </button>
+              <a
+                href="/manual.html"
+                download="LinOS-Mobile-Manual.html"
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-100 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 whitespace-nowrap"
+                title="오프라인 HTML 파일 저장"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>저장</span>
+              </a>
+            </div>
           </div>
         </div>
 
@@ -573,6 +587,44 @@ export const DeploymentStudio: React.FC<DeploymentStudioProps> = ({
           </div>
         </section>
       </div>
+
+      {manualModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="flex h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-stone-50 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+              <div className="flex items-center gap-2">
+                <Globe className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <span className="text-sm font-bold text-slate-900 dark:text-zinc-100">
+                  LinOS Mobile 사용 설명서 웹 페이지
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href="/manual.html"
+                  download="LinOS-Mobile-Manual.html"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 whitespace-nowrap"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>오프라인 저장</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setManualModalOpen(false)}
+                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-zinc-100 dark:text-zinc-900 whitespace-nowrap"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  <span>닫기</span>
+                </button>
+              </div>
+            </div>
+            <iframe
+              src="/manual.html"
+              title="LinOS Mobile 사용 설명서 웹 페이지"
+              className="h-full w-full flex-1 border-0 bg-white"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
